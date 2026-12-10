@@ -153,6 +153,12 @@ func OpenFile(reader io.ReaderAt) (*JournalFile, error) {
 		return nil, errors.New("Unknown signature!")
 	}
 
+	// The header was 208 bytes long in the first version of the
+	// file format, and the objects come after it.
+	if self.Header.header_size() < 208 {
+		return nil, errors.New("Invalid header size!")
+	}
+
 	self.IsCompact = self.Header.incompatible_flags().IsSet("COMPACT")
 	self.NumEntries = self.Header.n_entries()
 	self.NumObjects = self.Header.n_objects()

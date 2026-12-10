@@ -54,7 +54,12 @@ func decompressLZ4(compressed []byte) ([]byte, error) {
 	if len(compressed) < 8 {
 		return nil, fmt.Errorf("lz4: payload too short (%d bytes)", len(compressed))
 	}
-	orig_size := int(binary.LittleEndian.Uint64(compressed[:8]))
+	orig_size := binary.LittleEndian.Uint64(compressed[:8])
+
+	// An LZ4 block decompresses to at most 255 times its size.
+	if orig_size > 255*uint64(len(compressed)-8) {
+		return nil, fmt.Errorf("lz4: original size %d is too large", orig_size)
+	}
 	dst := make([]byte, orig_size)
 	n, err := lz4.UncompressBlock(compressed[8:], dst)
 	if err != nil {

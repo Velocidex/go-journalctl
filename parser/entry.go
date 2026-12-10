@@ -165,8 +165,9 @@ func (self *EntryObject) items_compact(ctx *JournalFile, size int64) []string {
 				self.Profile.Off_CompatDataObject_payload
 
 			// A torn or partly written journal can hold a DATA
-			// object whose size is too small for any payload.
-			if payload_len > 0 {
+			// object whose size is too small for any payload, or
+			// too large for the file.
+			if payload_len > 0 && payload_len <= end-payload_offset {
 				payload := ctx.read_payload(
 					self.Reader, payload_offset, payload_len, data_obj.flags())
 
@@ -207,8 +208,9 @@ func (self *EntryObject) items_regular(ctx *JournalFile, size int64) []string {
 				self.Profile.Off_DataObject_payload
 
 			// A torn or partly written journal can hold a DATA
-			// object whose size is too small for any payload.
-			if payload_len > 0 {
+			// object whose size is too small for any payload, or
+			// too large for the file.
+			if payload_len > 0 && payload_len <= end-payload_offset {
 				payload := ctx.read_payload(
 					self.Reader, payload_offset, payload_len, data_obj.flags())
 

@@ -2,12 +2,10 @@ package parser
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"fmt"
 	"io"
-	"os"
 	"testing"
 
 	"github.com/Velocidex/ordereddict"
@@ -147,21 +145,7 @@ func TestGetLogsStopsAtMaxSeq(t *testing.T) {
 func systemdJournal(t *testing.T) []byte {
 	t.Helper()
 
-	fd, err := os.Open("testdata/compressed_after_entry.journal.gz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer fd.Close()
-
-	gz, err := gzip.NewReader(fd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	journal, err := io.ReadAll(gz)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return journal
+	return unpack(t, "testdata/compressed_after_entry.journal.gz")
 }
 
 // journald fills a file up to its size limit, so the last objects of a full file start in its last

@@ -78,6 +78,12 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 		i := self.Header.header_size()
 		end := self.arena_end()
 
+		// The entries up to MinSeq are not wanted: start at the
+		// last of them.
+		if self.MinSeq > 0 {
+			i = self.find_entry(self.MinSeq)
+		}
+
 		for i < end {
 			obj := self.Profile.ObjectHeader(self.Reader, i)
 			obj_size := obj.__real_size()

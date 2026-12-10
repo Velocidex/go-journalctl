@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"os"
 	"testing"
 
 	"github.com/Velocidex/ordereddict"
@@ -48,22 +49,34 @@ func journalWithEntries(seqs ...uint64) []byte {
 // A journal file on disk. A test replaces its content to write to it.
 type testFile struct {
 	content []byte
+	readers int
 }
 
 // Reads the file as it is at the time of the read, as an open file does.
 type testReader struct {
-	file *testFile
+	file   *testFile
+	closed bool
 }
 
 func (self *testReader) ReadAt(buf []byte, offset int64) (int, error) {
+	if self.closed {
+		return 0, os.ErrClosed
+	}
 	return bytes.NewReader(self.file.content).ReadAt(buf, offset)
+}
+
+func (self *testReader) Close() {
+	self.closed = true
+	self.file.readers--
 }
 
 // A watcher of the file that open returns at each poll.
 func newTestWatcher(open func() *testFile) *fileWatcher {
 	return &fileWatcher{
 		opener: func() (io.ReaderAt, func(), error) {
-			return &testReader{file: open()}, func() {}, nil
+			reader := &testReader{file: open()}
+			reader.file.readers++
+			return reader, reader.Close, nil
 		},
 		output_chan: make(chan *ordereddict.Dict, 10),
 		seq:         -1,
@@ -93,5 +106,37 @@ func TestWatchFileStartsAtTheEndAndSendsNewEntries(t *testing.T) {
 
 	if got := fmt.Sprint(sentMessages(watcher)); got != "[3 4]" {
 		t.Errorf("got entries %s, want [3 4]", got)
+	}
+}
+
+// journald wrote entry 3 to the file after the first poll and then replaced the file, as it does
+// when it rotates. Entry 4 is in the new file.
+func TestWatchFileSendsTheRestOfAReplacedFile(t *testing.T) {
+	oldFile := &testFile{content: journalWithEntries(1, 2)}
+	path := oldFile
+	watcher := newTestWatcher(func() *testFile { return path })
+
+	watcher.poll(context.Background())
+	oldFile.content = journalWithEntries(1, 2, 3)
+	path = &testFile{content: journalWithEntries(4)}
+	watcher.poll(context.Background())
+	watcher.poll(context.Background())
+
+	if got := fmt.Sprint(sentMessages(watcher)); got != "[3 4]" {
+		t.Errorf("got entries %s, want [3 4]", got)
+	}
+}
+
+// One reader stays open between two polls, for the next poll to read.
+func TestWatchFileClosesAFileWithNoNewEntries(t *testing.T) {
+	file := &testFile{content: journalWithEntries(1, 2)}
+	watcher := newTestWatcher(func() *testFile { return file })
+
+	watcher.poll(context.Background())
+	watcher.poll(context.Background())
+	watcher.poll(context.Background())
+
+	if file.readers != 1 {
+		t.Errorf("got %d open readers, want 1", file.readers)
 	}
 }

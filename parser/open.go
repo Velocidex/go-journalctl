@@ -69,8 +69,10 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 	go func() {
 		defer close(output_chan)
 
+		// The arena holds the objects, it comes after the header.
 		i := self.Header.header_size()
-		for i <= self.Header.arena_size() {
+		end := i + self.Header.arena_size()
+		for i < end {
 			obj := self.Profile.ObjectHeader(self.Reader, i)
 			obj_size := obj.__real_size()
 

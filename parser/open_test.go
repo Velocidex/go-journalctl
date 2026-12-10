@@ -21,7 +21,7 @@ const (
 	entryArray = 448 // 0x1c0, the 01 at byte 257 of the header
 	entry      = 480
 	xzData     = 552
-	fileEnd    = 4096 // GetLogs stops at arena_size, not header_size+arena_size
+	fileEnd    = 4096
 )
 
 // A compact journal holding two DATA objects, an ENTRY_ARRAY, one ENTRY with two items, and an
@@ -162,6 +162,32 @@ func systemdJournal(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return journal
+}
+
+// journald fills a file up to its size limit, so the last objects of a full file start in its last
+// header_size bytes. Here the xz DATA is made to reach up to an ENTRY that ends with the file.
+func TestGetLogsReadsAnEntryAtTheEndOfTheFile(t *testing.T) {
+	const lastEntry = fileEnd - (16 + 48 + 2*4)
+
+	journal := compactJournalWithXZDataAfterEntry()
+	le := binary.LittleEndian
+
+	le.PutUint64(journal[xzData+8:], lastEntry-xzData)
+
+	journal[lastEntry] = 3
+	le.PutUint64(journal[lastEntry+8:], fileEnd-lastEntry)
+	le.PutUint64(journal[lastEntry+16:], 2) // seqnum
+	le.PutUint32(journal[lastEntry+16+48:], dataA)
+	le.PutUint32(journal[lastEntry+16+48+4:], dataB)
+
+	rows := readLogs(t, bytes.NewReader(journal))
+
+	if len(rows) != 2 {
+		t.Fatalf("got %d entries, want 2", len(rows))
+	}
+	if got, _ := eventData(rows[1]).GetString("MESSAGE"); got != "hello" {
+		t.Errorf("got MESSAGE %q in the last entry, want hello", got)
+	}
 }
 
 func TestRawLogsHaveTheSequenceNumber(t *testing.T) {

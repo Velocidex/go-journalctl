@@ -8,5 +8,6 @@ Structs:
   - DataObject
   - CompatDataObject
   - EntryObject
+  - EntryArrayObject
   - CompatEntryItem
   - EntryItem

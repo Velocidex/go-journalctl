@@ -18,7 +18,8 @@
         "arena_size": [96, ["long long"]],
         "n_objects": [144, ["unsigned long long"]],
         "n_entries": [152, ["unsigned long long"]],
-        "tail_entry_seqnum": [160, ["unsigned long long"]]
+        "tail_entry_seqnum": [160, ["unsigned long long"]],
+        "entry_array_offset": [176, ["long long"]]
     }],
 
     "ObjectHeader":[16, {
@@ -51,6 +52,10 @@
         "seqnum": [0, ["unsigned long long"]],
         "realtime": [8, ["long long"]],
         "monotonic": [16, ["long long"]]
+    }],
+
+    "EntryArrayObject": [8, {
+        "next_entry_array_offset": [0, ["long long"]]
     }],
 
     "CompatEntryItem": [4, {

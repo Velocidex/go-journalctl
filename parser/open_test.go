@@ -164,6 +164,32 @@ func systemdJournal(t *testing.T) []byte {
 	return journal
 }
 
+func TestRawLogsHaveTheSequenceNumber(t *testing.T) {
+	rows := readRawLogs(t, bytes.NewReader(compactJournalWithXZDataAfterEntry()))
+
+	if len(rows) != 1 {
+		t.Fatalf("got %d entries, want 1", len(rows))
+	}
+	if got, _ := rows[0].Get("Seq"); got != uint64(1) {
+		t.Errorf("got sequence number %v, want 1", got)
+	}
+}
+
+// The second item of the entry is turned into a second MESSAGE, of the same length as PRIORITY=6.
+func TestRawLogsKeepEveryValueOfARepeatedField(t *testing.T) {
+	journal := compactJournalWithXZDataAfterEntry()
+	copy(journal[dataB+16+56:], "MESSAGE=yo")
+
+	rows := readRawLogs(t, bytes.NewReader(journal))
+
+	if len(rows) != 1 {
+		t.Fatalf("got %d entries, want 1", len(rows))
+	}
+	if got, _ := rows[0].Get("MESSAGE"); fmt.Sprint(got) != "[hello yo]" {
+		t.Errorf("got MESSAGE %v, want [hello yo]", got)
+	}
+}
+
 func readLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {
 	t.Helper()
 
@@ -171,6 +197,22 @@ func readLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	var rows []*ordereddict.Dict
+	for row := range journal.GetLogs(context.Background()) {
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func readRawLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {
+	t.Helper()
+
+	journal, err := OpenFile(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal.RawLogs = true
 
 	var rows []*ordereddict.Dict
 	for row := range journal.GetLogs(context.Background()) {

@@ -51,6 +51,12 @@ func (self *JournalFile) GetLastSequence() uint64 {
 	return self.Header.tail_entry_seqnum()
 }
 
+// The objects are in the arena, which comes after the header: this
+// is the offset where it ends.
+func (self *JournalFile) arena_end() int64 {
+	return self.Header.header_size() + self.Header.arena_size()
+}
+
 func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 	output_chan := make(chan *ordereddict.Dict)
 
@@ -69,9 +75,9 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 	go func() {
 		defer close(output_chan)
 
-		// The arena holds the objects, it comes after the header.
 		i := self.Header.header_size()
-		end := i + self.Header.arena_size()
+		end := self.arena_end()
+
 		for i < end {
 			obj := self.Profile.ObjectHeader(self.Reader, i)
 			obj_size := obj.__real_size()

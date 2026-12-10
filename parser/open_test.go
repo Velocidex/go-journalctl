@@ -190,6 +190,43 @@ func TestGetLogsReadsAnEntryAtTheEndOfTheFile(t *testing.T) {
 	}
 }
 
+// The newest fields of the last entry are right before it. Here the entry at the end of the file
+// has a DATA object of its own, which also starts in the last header_size bytes.
+func TestGetLogsReadsTheFieldsAtTheEndOfTheFile(t *testing.T) {
+	const (
+		lastEntry = fileEnd - (16 + 48 + 2*4)
+		lastData  = lastEntry - 88 // 16 + 56 + len("MESSAGE=bye"), aligned
+	)
+
+	journal := compactJournalWithXZDataAfterEntry()
+	le := binary.LittleEndian
+
+	le.PutUint64(journal[xzData+8:], lastData-xzData)
+
+	journal[lastData] = 1
+	le.PutUint64(journal[lastData+8:], 16+56+uint64(len("MESSAGE=bye")))
+	copy(journal[lastData+16+56:], "MESSAGE=bye")
+
+	journal[lastEntry] = 3
+	le.PutUint64(journal[lastEntry+8:], fileEnd-lastEntry)
+	le.PutUint64(journal[lastEntry+16:], 2) // seqnum
+	le.PutUint32(journal[lastEntry+16+48:], lastData)
+	le.PutUint32(journal[lastEntry+16+48+4:], dataB)
+
+	rows := readLogs(t, bytes.NewReader(journal))
+
+	if len(rows) != 2 {
+		t.Fatalf("got %d entries, want 2", len(rows))
+	}
+	fields := eventData(rows[1])
+	if got := fmt.Sprint(fields.Keys()); got != "[MESSAGE PRIORITY]" {
+		t.Errorf("got fields %s in the last entry, want [MESSAGE PRIORITY]", got)
+	}
+	if got, _ := fields.GetString("MESSAGE"); got != "bye" {
+		t.Errorf("got MESSAGE %q in the last entry, want bye", got)
+	}
+}
+
 func TestRawLogsHaveTheSequenceNumber(t *testing.T) {
 	rows := readRawLogs(t, bytes.NewReader(compactJournalWithXZDataAfterEntry()))
 

@@ -141,11 +141,12 @@ func (self *EntryObject) items_compact(ctx *JournalFile, size int64) []string {
 	var res []string
 
 	i := int64(self.Size())
+	end := ctx.arena_end()
 
 	for i < size {
 		item := self.Profile.CompatEntryItem(self.Reader, i+self.Offset)
 		obj_offset := int64(item.object())
-		if obj_offset <= 0 || obj_offset > ctx.ArenaSize {
+		if obj_offset <= 0 || obj_offset >= end {
 			break
 		}
 
@@ -182,11 +183,12 @@ func (self *EntryObject) items_regular(ctx *JournalFile, size int64) []string {
 	var res []string
 
 	i := int64(self.Size())
+	end := ctx.arena_end()
 
 	for i < size {
 		item := self.Profile.EntryItem(self.Reader, i+self.Offset)
 		obj_offset := int64(item.object())
-		if obj_offset <= 0 || obj_offset > ctx.ArenaSize {
+		if obj_offset <= 0 || obj_offset >= end {
 			break
 		}
 

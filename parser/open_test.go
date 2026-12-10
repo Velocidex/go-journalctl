@@ -140,6 +140,21 @@ func TestRawLogsHaveTheSequenceNumber(t *testing.T) {
 	}
 }
 
+// The second item of the entry is turned into a second MESSAGE, of the same length as PRIORITY=6.
+func TestRawLogsKeepEveryValueOfARepeatedField(t *testing.T) {
+	journal := compactJournalWithXZDataAfterEntry()
+	copy(journal[dataB+16+56:], "MESSAGE=yo")
+
+	rows := readRawLogs(t, bytes.NewReader(journal))
+
+	if len(rows) != 1 {
+		t.Fatalf("got %d entries, want 1", len(rows))
+	}
+	if got, _ := rows[0].Get("MESSAGE"); fmt.Sprint(got) != "[hello yo]" {
+		t.Errorf("got MESSAGE %v, want [hello yo]", got)
+	}
+}
+
 func readLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {
 	t.Helper()
 

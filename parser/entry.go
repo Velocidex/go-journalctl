@@ -104,7 +104,16 @@ func (self *EntryObject) GetRaw(ctx *JournalFile, size int64) *ordereddict.Dict 
 		parts := strings.SplitN(item, "=", 2)
 		if len(parts) < 2 {
 			result.Set(fmt.Sprintf("Item%d", idx), item)
-		} else {
+			continue
+		}
+
+		// An entry can have a field more than once.
+		switch seen, _ := result.Get(parts[0]); values := seen.(type) {
+		case string:
+			result.Set(parts[0], []string{values, parts[1]})
+		case []string:
+			result.Set(parts[0], append(values, parts[1]))
+		default:
 			result.Set(parts[0], parts[1])
 		}
 	}

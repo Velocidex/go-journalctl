@@ -104,6 +104,49 @@ func TestGetLogsSkipsDataObjectWithZeroSize(t *testing.T) {
 // a zstd DATA object, so the same walk past the ENTRY reads an item offset of 1025, inside the
 // field hash table.
 func TestGetLogsSystemdJournalWithCompressedDataAfterEntry(t *testing.T) {
+	rows := readLogs(t, bytes.NewReader(systemdJournal(t)))
+
+	if len(rows) != 58 {
+		t.Fatalf("got %d entries, want 58", len(rows))
+	}
+	if got, _ := eventData(rows[57]).GetString("SYSLOG_IDENTIFIER"); got != "kernel" {
+		t.Errorf("got last entry from %q, want the kernel boot line", got)
+	}
+}
+
+// The 58 entries of the systemd journal have the sequence numbers 2443 to 2500.
+func TestGetLogsStopsAtMaxSeq(t *testing.T) {
+	tests := map[string]struct {
+		maxSeq uint64
+		want   int
+	}{
+		"inside the file":        {maxSeq: 2452, want: 10},
+		"before the first entry": {maxSeq: 2442, want: 0},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			journal, err := OpenFile(bytes.NewReader(systemdJournal(t)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			journal.MaxSeq = test.maxSeq
+
+			got := 0
+			for range journal.GetLogs(context.Background()) {
+				got++
+			}
+
+			if got != test.want {
+				t.Errorf("got %d entries, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func systemdJournal(t *testing.T) []byte {
+	t.Helper()
+
 	fd, err := os.Open("testdata/compressed_after_entry.journal.gz")
 	if err != nil {
 		t.Fatal(err)
@@ -118,15 +161,7 @@ func TestGetLogsSystemdJournalWithCompressedDataAfterEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	rows := readLogs(t, bytes.NewReader(journal))
-
-	if len(rows) != 58 {
-		t.Fatalf("got %d entries, want 58", len(rows))
-	}
-	if got, _ := eventData(rows[57]).GetString("SYSLOG_IDENTIFIER"); got != "kernel" {
-		t.Errorf("got last entry from %q, want the kernel boot line", got)
-	}
+	return journal
 }
 
 func readLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {

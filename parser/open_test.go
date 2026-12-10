@@ -129,6 +129,17 @@ func TestGetLogsSystemdJournalWithCompressedDataAfterEntry(t *testing.T) {
 	}
 }
 
+func TestRawLogsHaveTheSequenceNumber(t *testing.T) {
+	rows := readRawLogs(t, bytes.NewReader(compactJournalWithXZDataAfterEntry()))
+
+	if len(rows) != 1 {
+		t.Fatalf("got %d entries, want 1", len(rows))
+	}
+	if got, _ := rows[0].Get("Seq"); got != uint64(1) {
+		t.Errorf("got sequence number %v, want 1", got)
+	}
+}
+
 func readLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {
 	t.Helper()
 
@@ -136,6 +147,22 @@ func readLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	var rows []*ordereddict.Dict
+	for row := range journal.GetLogs(context.Background()) {
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func readRawLogs(t *testing.T, reader io.ReaderAt) []*ordereddict.Dict {
+	t.Helper()
+
+	journal, err := OpenFile(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal.RawLogs = true
 
 	var rows []*ordereddict.Dict
 	for row := range journal.GetLogs(context.Background()) {

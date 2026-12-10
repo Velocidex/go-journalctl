@@ -95,7 +95,7 @@ func (self *EntryObject) GetParsed(ctx *JournalFile, size int64) *ordereddict.Di
 
 // Gets the raw log entry without interpreting the data.
 func (self *EntryObject) GetRaw(ctx *JournalFile, size int64) *ordereddict.Dict {
-	result := ordereddict.NewDict()
+	result := ordereddict.NewDict().Set("Seq", self.seqnum())
 
 	// Add timestamps and such
 	result.Set("Timestamp", time.Unix(0, self.realtime()*1000))

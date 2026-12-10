@@ -80,6 +80,11 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 				entry := self.Profile.EntryObject(
 					self.Reader, i+int64(obj.Size()))
 
+				// Entries are in sequence order: none of the rest is wanted.
+				if self.MaxSeq > 0 && entry.seqnum() > self.MaxSeq {
+					return
+				}
+
 				// obj_size includes the object header, the entry does not
 				entry_size := obj_size - int64(obj.Size())
 
@@ -105,10 +110,6 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 					case output_chan <- row:
 						// Sent log to channel
 					}
-				}
-
-				if self.MaxSeq > 0 && entry.seqnum() >= self.MaxSeq {
-					break
 				}
 			}
 

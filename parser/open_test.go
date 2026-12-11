@@ -2,12 +2,10 @@ package parser
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"fmt"
 	"io"
-	"os"
 	"testing"
 
 	"github.com/Velocidex/ordereddict"
@@ -21,7 +19,7 @@ const (
 	entryArray = 448 // 0x1c0, the 01 at byte 257 of the header
 	entry      = 480
 	xzData     = 552
-	fileEnd    = 4096 // GetLogs stops at arena_size, not header_size+arena_size
+	fileEnd    = 4096
 )
 
 // A compact journal holding two DATA objects, an ENTRY_ARRAY, one ENTRY with two items, and an
@@ -147,21 +145,70 @@ func TestGetLogsStopsAtMaxSeq(t *testing.T) {
 func systemdJournal(t *testing.T) []byte {
 	t.Helper()
 
-	fd, err := os.Open("testdata/compressed_after_entry.journal.gz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer fd.Close()
+	return unpack(t, "testdata/compressed_after_entry.journal.gz")
+}
 
-	gz, err := gzip.NewReader(fd)
-	if err != nil {
-		t.Fatal(err)
+// journald fills a file up to its size limit, so the last objects of a full file start in its last
+// header_size bytes. Here the xz DATA is made to reach up to an ENTRY that ends with the file.
+func TestGetLogsReadsAnEntryAtTheEndOfTheFile(t *testing.T) {
+	const lastEntry = fileEnd - (16 + 48 + 2*4)
+
+	journal := compactJournalWithXZDataAfterEntry()
+	le := binary.LittleEndian
+
+	le.PutUint64(journal[xzData+8:], lastEntry-xzData)
+
+	journal[lastEntry] = 3
+	le.PutUint64(journal[lastEntry+8:], fileEnd-lastEntry)
+	le.PutUint64(journal[lastEntry+16:], 2) // seqnum
+	le.PutUint32(journal[lastEntry+16+48:], dataA)
+	le.PutUint32(journal[lastEntry+16+48+4:], dataB)
+
+	rows := readLogs(t, bytes.NewReader(journal))
+
+	if len(rows) != 2 {
+		t.Fatalf("got %d entries, want 2", len(rows))
 	}
-	journal, err := io.ReadAll(gz)
-	if err != nil {
-		t.Fatal(err)
+	if got, _ := eventData(rows[1]).GetString("MESSAGE"); got != "hello" {
+		t.Errorf("got MESSAGE %q in the last entry, want hello", got)
 	}
-	return journal
+}
+
+// The newest fields of the last entry are right before it. Here the entry at the end of the file
+// has a DATA object of its own, which also starts in the last header_size bytes.
+func TestGetLogsReadsTheFieldsAtTheEndOfTheFile(t *testing.T) {
+	const (
+		lastEntry = fileEnd - (16 + 48 + 2*4)
+		lastData  = lastEntry - 88 // 16 + 56 + len("MESSAGE=bye"), aligned
+	)
+
+	journal := compactJournalWithXZDataAfterEntry()
+	le := binary.LittleEndian
+
+	le.PutUint64(journal[xzData+8:], lastData-xzData)
+
+	journal[lastData] = 1
+	le.PutUint64(journal[lastData+8:], 16+56+uint64(len("MESSAGE=bye")))
+	copy(journal[lastData+16+56:], "MESSAGE=bye")
+
+	journal[lastEntry] = 3
+	le.PutUint64(journal[lastEntry+8:], fileEnd-lastEntry)
+	le.PutUint64(journal[lastEntry+16:], 2) // seqnum
+	le.PutUint32(journal[lastEntry+16+48:], lastData)
+	le.PutUint32(journal[lastEntry+16+48+4:], dataB)
+
+	rows := readLogs(t, bytes.NewReader(journal))
+
+	if len(rows) != 2 {
+		t.Fatalf("got %d entries, want 2", len(rows))
+	}
+	fields := eventData(rows[1])
+	if got := fmt.Sprint(fields.Keys()); got != "[MESSAGE PRIORITY]" {
+		t.Errorf("got fields %s in the last entry, want [MESSAGE PRIORITY]", got)
+	}
+	if got, _ := fields.GetString("MESSAGE"); got != "bye" {
+		t.Errorf("got MESSAGE %q in the last entry, want bye", got)
+	}
 }
 
 func TestRawLogsHaveTheSequenceNumber(t *testing.T) {

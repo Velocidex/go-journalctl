@@ -51,6 +51,12 @@ func (self *JournalFile) GetLastSequence() uint64 {
 	return self.Header.tail_entry_seqnum()
 }
 
+// The objects are in the arena, which comes after the header: this
+// is the offset where it ends.
+func (self *JournalFile) arena_end() int64 {
+	return self.Header.header_size() + self.Header.arena_size()
+}
+
 func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 	output_chan := make(chan *ordereddict.Dict)
 
@@ -70,7 +76,15 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 		defer close(output_chan)
 
 		i := self.Header.header_size()
-		for i <= self.Header.arena_size() {
+		end := self.arena_end()
+
+		// The entries up to MinSeq are not wanted: start at the
+		// last of them.
+		if self.MinSeq > 0 {
+			i = self.find_entry(self.MinSeq)
+		}
+
+		for i < end {
 			obj := self.Profile.ObjectHeader(self.Reader, i)
 			obj_size := obj.__real_size()
 
@@ -137,6 +151,12 @@ func OpenFile(reader io.ReaderAt) (*JournalFile, error) {
 	self.Header = self.Profile.FileHeader(reader, 0)
 	if self.Header.Signature() != "LPKSHHRH" {
 		return nil, errors.New("Unknown signature!")
+	}
+
+	// The header was 208 bytes long in the first version of the
+	// file format, and the objects come after it.
+	if self.Header.header_size() < 208 {
+		return nil, errors.New("Invalid header size!")
 	}
 
 	self.IsCompact = self.Header.incompatible_flags().IsSet("COMPACT")

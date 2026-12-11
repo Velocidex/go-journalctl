@@ -41,6 +41,7 @@ type JournalProfile struct {
     Off_CompatDataObject_payload int64
     Off_CompatEntryItem_object int64
     Off_DataObject_payload int64
+    Off_EntryArrayObject_next_entry_array_offset int64
     Off_EntryItem_object int64
     Off_EntryObject_seqnum int64
     Off_EntryObject_realtime int64
@@ -53,6 +54,7 @@ type JournalProfile struct {
     Off_FileHeader_n_objects int64
     Off_FileHeader_n_entries int64
     Off_FileHeader_tail_entry_seqnum int64
+    Off_FileHeader_entry_array_offset int64
     Off_ObjectHeader_Type int64
     Off_ObjectHeader_flags int64
     Off_ObjectHeader___real_size int64
@@ -60,7 +62,7 @@ type JournalProfile struct {
 
 func NewJournalProfile() *JournalProfile {
     // Specific offsets can be tweaked to cater for slight version mismatches.
-    self := &JournalProfile{56,0,48,0,0,8,16,0,8,12,88,96,144,152,160,0,1,8}
+    self := &JournalProfile{56,0,48,0,0,0,8,16,0,8,12,88,96,144,152,160,176,0,1,8}
     return self
 }
 
@@ -74,6 +76,10 @@ func (self *JournalProfile) CompatEntryItem(reader io.ReaderAt, offset int64) *C
 
 func (self *JournalProfile) DataObject(reader io.ReaderAt, offset int64) *DataObject {
     return &DataObject{Reader: reader, Offset: offset, Profile: self}
+}
+
+func (self *JournalProfile) EntryArrayObject(reader io.ReaderAt, offset int64) *EntryArrayObject {
+    return &EntryArrayObject{Reader: reader, Offset: offset, Profile: self}
 }
 
 func (self *JournalProfile) EntryItem(reader io.ReaderAt, offset int64) *EntryItem {
@@ -149,6 +155,25 @@ func (self *DataObject) payload() string {
 func (self *DataObject) DebugString() string {
     result := fmt.Sprintf("struct DataObject @ %#x:\n", self.Offset)
     result += fmt.Sprintf("  payload: %v\n", string(self.payload()))
+    return result
+}
+
+type EntryArrayObject struct {
+    Reader io.ReaderAt
+    Offset int64
+    Profile *JournalProfile
+}
+
+func (self *EntryArrayObject) Size() int {
+    return 8
+}
+
+func (self *EntryArrayObject) next_entry_array_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_EntryArrayObject_next_entry_array_offset + self.Offset)
+}
+func (self *EntryArrayObject) DebugString() string {
+    result := fmt.Sprintf("struct EntryArrayObject @ %#x:\n", self.Offset)
+    result += fmt.Sprintf("  next_entry_array_offset: %#0x\n", self.next_entry_array_offset())
     return result
 }
 
@@ -267,6 +292,10 @@ func (self *FileHeader) n_entries() uint64 {
 func (self *FileHeader) tail_entry_seqnum() uint64 {
     return ParseUint64(self.Reader, self.Profile.Off_FileHeader_tail_entry_seqnum + self.Offset)
 }
+
+func (self *FileHeader) entry_array_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_FileHeader_entry_array_offset + self.Offset)
+}
 func (self *FileHeader) DebugString() string {
     result := fmt.Sprintf("struct FileHeader @ %#x:\n", self.Offset)
     result += fmt.Sprintf("  Signature: %v\n", string(self.Signature()))
@@ -277,6 +306,7 @@ func (self *FileHeader) DebugString() string {
     result += fmt.Sprintf("  n_objects: %#0x\n", self.n_objects())
     result += fmt.Sprintf("  n_entries: %#0x\n", self.n_entries())
     result += fmt.Sprintf("  tail_entry_seqnum: %#0x\n", self.tail_entry_seqnum())
+    result += fmt.Sprintf("  entry_array_offset: %#0x\n", self.entry_array_offset())
     return result
 }
 
@@ -433,6 +463,13 @@ func ParseTerminatedString(reader io.ReaderAt, offset int64) string {
 }
 
 func ParseString(reader io.ReaderAt, offset int64, length int64) string {
+    if length <= 0 {
+      length = 0
+    }
+    if length > 4000000 {
+       length = 4000000
+    }
+
    data := make([]byte, length)
    n, err := reader.ReadAt(data, offset)
    if err != nil && err != io.EOF {

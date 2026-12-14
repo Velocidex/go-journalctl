@@ -40,6 +40,11 @@ func indent(text string) string {
 type JournalProfile struct {
     Off_CompatDataObject_payload int64
     Off_CompatEntryItem_object int64
+    Off_DataObject_hash int64
+    Off_DataObject_next_hash_offset int64
+    Off_DataObject_entry_offset int64
+    Off_DataObject_entry_array_offset int64
+    Off_DataObject_n_entries int64
     Off_DataObject_payload int64
     Off_EntryArrayObject_next_entry_array_offset int64
     Off_EntryItem_object int64
@@ -49,12 +54,17 @@ type JournalProfile struct {
     Off_FileHeader_Signature int64
     Off_FileHeader_compatible_flags int64
     Off_FileHeader_incompatible_flags int64
+    Off_FileHeader_file_id int64
     Off_FileHeader_header_size int64
     Off_FileHeader_arena_size int64
+    Off_FileHeader_data_hash_table_offset int64
+    Off_FileHeader_data_hash_table_size int64
     Off_FileHeader_n_objects int64
     Off_FileHeader_n_entries int64
     Off_FileHeader_tail_entry_seqnum int64
     Off_FileHeader_entry_array_offset int64
+    Off_HashItem_head_hash_offset int64
+    Off_HashItem_tail_hash_offset int64
     Off_ObjectHeader_Type int64
     Off_ObjectHeader_flags int64
     Off_ObjectHeader___real_size int64
@@ -62,7 +72,7 @@ type JournalProfile struct {
 
 func NewJournalProfile() *JournalProfile {
     // Specific offsets can be tweaked to cater for slight version mismatches.
-    self := &JournalProfile{56,0,48,0,0,0,8,16,0,8,12,88,96,144,152,160,176,0,1,8}
+    self := &JournalProfile{56,0,0,8,24,32,40,48,0,0,0,8,16,0,8,12,24,88,96,104,112,144,152,160,176,0,8,0,1,8}
     return self
 }
 
@@ -92,6 +102,10 @@ func (self *JournalProfile) EntryObject(reader io.ReaderAt, offset int64) *Entry
 
 func (self *JournalProfile) FileHeader(reader io.ReaderAt, offset int64) *FileHeader {
     return &FileHeader{Reader: reader, Offset: offset, Profile: self}
+}
+
+func (self *JournalProfile) HashItem(reader io.ReaderAt, offset int64) *HashItem {
+    return &HashItem{Reader: reader, Offset: offset, Profile: self}
 }
 
 func (self *JournalProfile) ObjectHeader(reader io.ReaderAt, offset int64) *ObjectHeader {
@@ -148,12 +162,37 @@ func (self *DataObject) Size() int {
     return 0
 }
 
+func (self *DataObject) hash() uint64 {
+    return ParseUint64(self.Reader, self.Profile.Off_DataObject_hash + self.Offset)
+}
+
+func (self *DataObject) next_hash_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_DataObject_next_hash_offset + self.Offset)
+}
+
+func (self *DataObject) entry_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_DataObject_entry_offset + self.Offset)
+}
+
+func (self *DataObject) entry_array_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_DataObject_entry_array_offset + self.Offset)
+}
+
+func (self *DataObject) n_entries() uint64 {
+    return ParseUint64(self.Reader, self.Profile.Off_DataObject_n_entries + self.Offset)
+}
+
 
 func (self *DataObject) payload() string {
   return ParseTerminatedString(self.Reader, self.Profile.Off_DataObject_payload + self.Offset)
 }
 func (self *DataObject) DebugString() string {
     result := fmt.Sprintf("struct DataObject @ %#x:\n", self.Offset)
+    result += fmt.Sprintf("  hash: %#0x\n", self.hash())
+    result += fmt.Sprintf("  next_hash_offset: %#0x\n", self.next_hash_offset())
+    result += fmt.Sprintf("  entry_offset: %#0x\n", self.entry_offset())
+    result += fmt.Sprintf("  entry_array_offset: %#0x\n", self.entry_array_offset())
+    result += fmt.Sprintf("  n_entries: %#0x\n", self.n_entries())
     result += fmt.Sprintf("  payload: %v\n", string(self.payload()))
     return result
 }
@@ -273,12 +312,25 @@ func (self *FileHeader) incompatible_flags() *Flags {
 }
 
 
+
+func (self *FileHeader) file_id() string {
+  return ParseString(self.Reader, self.Profile.Off_FileHeader_file_id + self.Offset, 16)
+}
+
 func (self *FileHeader) header_size() int64 {
     return ParseInt64(self.Reader, self.Profile.Off_FileHeader_header_size + self.Offset)
 }
 
 func (self *FileHeader) arena_size() int64 {
     return ParseInt64(self.Reader, self.Profile.Off_FileHeader_arena_size + self.Offset)
+}
+
+func (self *FileHeader) data_hash_table_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_FileHeader_data_hash_table_offset + self.Offset)
+}
+
+func (self *FileHeader) data_hash_table_size() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_FileHeader_data_hash_table_size + self.Offset)
 }
 
 func (self *FileHeader) n_objects() uint64 {
@@ -301,12 +353,39 @@ func (self *FileHeader) DebugString() string {
     result += fmt.Sprintf("  Signature: %v\n", string(self.Signature()))
     result += fmt.Sprintf("  compatible_flags: %#0x\n", self.compatible_flags())
     result += fmt.Sprintf("  incompatible_flags: %v\n", self.incompatible_flags().DebugString())
+    result += fmt.Sprintf("  file_id: %v\n", string(self.file_id()))
     result += fmt.Sprintf("  header_size: %#0x\n", self.header_size())
     result += fmt.Sprintf("  arena_size: %#0x\n", self.arena_size())
+    result += fmt.Sprintf("  data_hash_table_offset: %#0x\n", self.data_hash_table_offset())
+    result += fmt.Sprintf("  data_hash_table_size: %#0x\n", self.data_hash_table_size())
     result += fmt.Sprintf("  n_objects: %#0x\n", self.n_objects())
     result += fmt.Sprintf("  n_entries: %#0x\n", self.n_entries())
     result += fmt.Sprintf("  tail_entry_seqnum: %#0x\n", self.tail_entry_seqnum())
     result += fmt.Sprintf("  entry_array_offset: %#0x\n", self.entry_array_offset())
+    return result
+}
+
+type HashItem struct {
+    Reader io.ReaderAt
+    Offset int64
+    Profile *JournalProfile
+}
+
+func (self *HashItem) Size() int {
+    return 16
+}
+
+func (self *HashItem) head_hash_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_HashItem_head_hash_offset + self.Offset)
+}
+
+func (self *HashItem) tail_hash_offset() int64 {
+    return ParseInt64(self.Reader, self.Profile.Off_HashItem_tail_hash_offset + self.Offset)
+}
+func (self *HashItem) DebugString() string {
+    result := fmt.Sprintf("struct HashItem @ %#x:\n", self.Offset)
+    result += fmt.Sprintf("  head_hash_offset: %#0x\n", self.head_hash_offset())
+    result += fmt.Sprintf("  tail_hash_offset: %#0x\n", self.tail_hash_offset())
     return result
 }
 

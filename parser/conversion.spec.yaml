@@ -11,3 +11,4 @@ Structs:
   - EntryArrayObject
   - CompatEntryItem
   - EntryItem
+  - HashItem

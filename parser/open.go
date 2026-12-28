@@ -87,6 +87,9 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 		for i < end {
 			obj := self.Profile.ObjectHeader(self.Reader, i)
 			obj_size := obj.__real_size()
+			if obj_size <= 0 || obj_size > end-i {
+				break
+			}
 
 			switch obj.Type().Name {
 			case "OBJECT_ENTRY":
@@ -128,14 +131,14 @@ func (self *JournalFile) GetLogs(ctx context.Context) chan *ordereddict.Dict {
 			}
 
 			// Size is rounded up to be 64 bit aligned
-			if obj_size%8 > 0 {
-				obj_size += 8 - obj_size%8
+			if rem := obj_size % 8; rem > 0 {
+				pad := 8 - rem
+				if obj_size > end-i-pad {
+					break
+				}
+				obj_size += pad
 			}
 			i += obj_size
-
-			if obj_size <= 0 {
-				break
-			}
 		}
 	}()
 

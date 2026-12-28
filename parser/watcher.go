@@ -61,6 +61,9 @@ func (self *fileWatcher) poll(ctx context.Context) {
 
 	reader, closer, err := self.opener()
 	if err != nil {
+		if closer != nil {
+			closer()
+		}
 		return
 	}
 
@@ -75,14 +78,20 @@ func (self *fileWatcher) poll(ctx context.Context) {
 func (self *fileWatcher) startAtTheEnd() bool {
 	reader, closer, err := self.opener()
 	if err != nil {
+		if closer != nil {
+			closer()
+		}
 		return false
 	}
-	defer closer()
+	if closer != nil {
+		defer closer()
+	}
 
 	journal, err := OpenFile(reader)
 	if err != nil {
 		return false
 	}
+	defer journal.Close()
 
 	self.seq = int64(journal.GetLastSequence())
 	return true
@@ -93,6 +102,7 @@ func (self *fileWatcher) sendNewEntries(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	defer journal.Close()
 
 	last_seq := journal.GetLastSequence()
 	if int64(last_seq) <= self.seq {
@@ -103,7 +113,7 @@ func (self *fileWatcher) sendNewEntries(ctx context.Context) {
 	journal.MaxSeq = last_seq
 	self.seq = int64(last_seq)
 
-	row_chan := journal.GetLogs(context.Background())
+	row_chan := journal.GetLogs(ctx)
 	for {
 		select {
 		case <-ctx.Done():

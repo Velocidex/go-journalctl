@@ -69,7 +69,9 @@ func (self *fileWatcher) poll(ctx context.Context) {
 
 	if self.reader != nil {
 		self.sendNewEntries(ctx)
-		self.closer()
+		if self.closer != nil {
+			self.closer()
+		}
 	}
 	self.reader = reader
 	self.closer = closer
@@ -123,7 +125,11 @@ func (self *fileWatcher) sendNewEntries(ctx context.Context) {
 			if !ok {
 				return
 			}
-			self.output_chan <- row
+			select {
+			case <-ctx.Done():
+				return
+			case self.output_chan <- row:
+			}
 		}
 	}
 }

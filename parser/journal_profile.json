@@ -14,8 +14,13 @@
                 "COMPACT": 4
             }
         }]],
+        "file_id": [24, ["String", {
+            "length": 16
+        }]],
         "header_size": [88, ["long long"]],
         "arena_size": [96, ["long long"]],
+        "data_hash_table_offset": [104, ["long long"]],
+        "data_hash_table_size": [112, ["long long"]],
         "n_objects": [144, ["unsigned long long"]],
         "n_entries": [152, ["unsigned long long"]],
         "tail_entry_seqnum": [160, ["unsigned long long"]],
@@ -41,6 +46,11 @@
     }],
 
     "DataObject": [0, {
+        "hash": [0, ["unsigned long long"]],
+        "next_hash_offset": [8, ["long long"]],
+        "entry_offset": [24, ["long long"]],
+        "entry_array_offset": [32, ["long long"]],
+        "n_entries": [40, ["unsigned long long"]],
         "payload":[48,  ["String"]]
     }],
 
@@ -64,5 +74,10 @@
 
     "EntryItem": [16, {
         "object": [0, ["unsigned long long"]]
+    }],
+
+    "HashItem": [16, {
+        "head_hash_offset": [0, ["long long"]],
+        "tail_hash_offset": [8, ["long long"]]
     }]
 }

@@ -8,8 +8,10 @@ windows:
 	    -o go-journalctl.exe ./bin/*.go
 
 generate:
-	cd parser/ && binparsegen conversion.spec.yaml > journalctl_gen.go
+	cd parser/ && binparsegen conversion.spec.yaml | gofmt > journalctl_gen.go
 
 
-test:
+test: FORCE
 	go test -v ./...
+
+FORCE:
